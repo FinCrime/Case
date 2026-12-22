@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3d2e">
+<meta name="robots" content="noindex">
+<title>Secret Santa Draw Jar</title>
+<style>
+  :root{--red:#b91c2c;--red-dark:#8f1420;--green:#14532d;--gold:#e9b949;--cream:#fffaf0;--text:#2b1d1a;--muted:#6f615c;--line:#eadfce}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;min-height:100dvh;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);
+    background:radial-gradient(circle at 50% 0,#1f6b4f,#0f3d2e 55%,#082419);display:flex;align-items:center;justify-content:center;
+    padding:20px 14px calc(20px + env(safe-area-inset-bottom));overflow-x:hidden}
+  .card{position:relative;z-index:1;width:100%;max-width:440px;background:var(--cream);border-radius:24px;padding:28px 22px;text-align:center;
+    box-shadow:0 20px 50px rgba(0,0,0,.35);border-top:8px solid var(--red);animation:rise .3s ease}
+  h1,h2{margin:0 0 6px;font-family:Georgia,"Times New Roman",serif}
+  h1{font-size:1.65rem;color:var(--red)} h2{font-size:1.4rem}
+  p{color:var(--muted);margin:6px 0;line-height:1.5}
+  .hidden{display:none!important}
+  .emoji{font-size:4rem;line-height:1.2;margin:8px 0;display:inline-block;user-select:none}
+  .shake{animation:shake .7s ease-in-out infinite}
+  @keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-13deg)}75%{transform:rotate(13deg)}}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}}
+  .bar{height:10px;background:var(--line);border-radius:20px;overflow:hidden;margin:12px 0 4px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold));transition:width .5s}
+  .small{font-size:.82rem}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  button{font:inherit;font-weight:650;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;min-height:48px;background:var(--red);color:#fff;touch-action:manipulation}
+  button:hover{background:var(--red-dark)}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.6;cursor:wait}
+  button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+  .secondary{background:#f1e8da;color:var(--text)} .secondary:hover{background:#e8dcc8}
+  .person{background:#fff;color:var(--text);border:2px solid var(--line);overflow-wrap:anywhere}
+  .person:hover{background:#fff;border-color:var(--red)}
+  .person.done{background:#edf8f0;border-color:#a8d5b5;color:var(--green)}
+  .pin{width:min(220px,100%);text-align:center;font-size:1.6rem;letter-spacing:8px;padding:12px;border:2px solid var(--line);border-radius:12px;margin-top:12px;background:#fff}
+  .error{color:var(--red);font-size:.9rem;min-height:1.3em;margin:8px 0}
+  .actions{display:flex;gap:10px}
+  .actions button{flex:1}
+  .secret{border:2px dashed var(--red);border-radius:16px;background:#fff;padding:18px;margin:16px 0}
+  .name{font-family:Georgia,serif;font-size:2.1rem;font-weight:700;color:var(--red);overflow-wrap:anywhere}
+  .address{text-align:left;white-space:pre-line;background:var(--cream);border-radius:10px;padding:12px;margin:8px 0;font-size:.93rem;overflow-wrap:anywhere}
+  .label{text-align:left;font-size:.8rem;font-weight:700;color:var(--muted);margin-top:14px}
+  .wide{width:100%}
+  .snow{position:fixed;top:-20px;color:#fff;opacity:.5;pointer-events:none;animation:fall linear infinite}
+  @keyframes fall{to{transform:translate(30px,110vh) rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.snow{display:none}}
+</style>
+</head>
+<body>
+
+<main class="card" id="jar-view">
+  <h1>🎄 Secret Santa Draw Jar</h1>
+  <p id="subtitle" aria-live="polite"></p>
+  <div class="emoji" id="jar">🫙</div>
+  <div id="progress" class="hidden">
+    <div class="bar"><i id="bar-fill"></i></div>
+    <p class="small" id="progress-text"></p>
+  </div>
+  <div class="grid" id="people"></div>
+  <div class="error" id="jar-error" role="alert"></div>
+  <button class="secondary hidden" id="retry">Try again</button>
+</main>
+
+<main class="card hidden" id="pin-view">
+  <div class="emoji" id="pin-jar">🎁</div>
+  <h2>Hey <span id="pin-name"></span>!</h2>
+  <p>Enter your secret PIN to draw your name.<br><span class="small">No peeking over shoulders 👀</span></p>
+  <form id="pin-form">
+    <input type="password" id="pin" class="pin" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" aria-label="Your secret PIN">
+    <div class="error" id="pin-error" role="alert"></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="back">Back</button>
+      <button type="submit" id="unlock">Shake &amp; Draw</button>
+    </div>
+  </form>
+</main>
+
+<main class="card hidden" id="reveal-view">
+  <div class="emoji">🎉</div>
+  <h2>You are Secret Santa for…</h2>
+  <div class="secret">
+    <div class="name" id="match"></div>
+    <div id="address-wrap">
+      <div class="label">📦 Delivery address</div>
+      <div class="address" id="address"></div>
+      <button class="secondary" id="copy">Copy address</button>
+    </div>
+  </div>
+  <p class="small">Keep it secret 🤫 This screen hides itself in <b id="countdown">60</b>s.</p>
+  <button class="wide" id="done">Done, hide my match</button>
+</main>
+
+<script>
+  const API_URL = 'https://script.google.com/macros/s/AKfycbz73Usa2EVR7A0daV8KXA0qW0eCmBKJZX1M-wWZbw2-oQ_4I1QeIVRabhBf0VxX9HOysw/exec';
+  const $ = id => document.getElementById(id);
+  let selected = '', timer = null, session = 0;
+
+  function show(view) {
+    ['jar-view','pin-view','reveal-view'].forEach(id => $(id).classList.toggle('hidden', id !== view));
+    window.scrollTo(0, 0);
+  }
+
+  async function api(params) {
+    const res = await fetch(API_URL + '?' + new URLSearchParams(params), {cache:'no-store'});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  let loadId = 0;
+  async function loadJar() {
+    const id = ++loadId;
+    $('people').replaceChildren();
+    $('jar-error').textContent = '';
+    $('retry').classList.add('hidden');
+    $('progress').classList.add('hidden');
+    $('subtitle').textContent = 'Filling the jar…';
+    $('jar').classList.add('shake');
+    try {
+      const data = await api({action:'list'});
+      if (id !== loadId) return;
+      if (!data.ok) throw new Error(data.error);
+      $('subtitle').textContent = 'Tap your name, then enter your PIN.';
+      data.members.forEach(m => {
+        const b = document.createElement('button');
+        b.className = 'person' + (m.opened ? ' done' : '');
+        b.textContent = m.opened ? m.name + ' ✓' : m.name;
+        b.onclick = () => selectPerson(m.name);
+        $('people').appendChild(b);
+      });
+      const total = data.members.length, drawn = data.members.filter(m => m.opened).length;
+      if (total) {
+        $('progress').classList.remove('hidden');
+        $('bar-fill').style.width = (drawn / total * 100) + '%';
+        $('progress-text').textContent = drawn === total ? 'Everyone has drawn. Happy gifting! 🎁' : drawn + ' of ' + total + ' Santas have drawn';
+      }
+    } catch (e) {
+      if (id !== loadId) return;
+      $('subtitle').textContent = '';
+      $('jar-error').textContent = "Couldn't open the jar. Check your internet and try again.";
+      $('retry').classList.remove('hidden');
+    } finally {
+      if (id === loadId) $('jar').classList.remove('shake');
+    }
+  }
+
+  function selectPerson(name) {
+    selected = name;
+    session++;
+    $('pin-name').textContent = name;
+    $('pin').value = '';
+    $('pin-error').textContent = '';
+    setBusy(false);
+    show('pin-view');
+    $('pin').focus();
+  }
+
+  function setBusy(on) {
+    $('unlock').disabled = on;
+    $('unlock').textContent = on ? 'Drawing…' : 'Shake & Draw';
+    $('pin-jar').classList.toggle('shake', on);
+  }
+
+  $('pin-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pin = $('pin').value.trim();
+    if (!pin) { $('pin-error').textContent = 'Please enter your PIN.'; return; }
+    const mine = session;
+    $('pin-error').textContent = '';
+    setBusy(true);
+    try {
+      const data = await api({action:'reveal', name:selected, pin});
+      if (mine !== session) return;   // user went back while waiting
+      if (!data.ok) {
+        $('pin-error').textContent = data.error || 'Wrong PIN. Try again.';
+        $('pin').select();
+        return;
+      }
+      reveal(data.target, data.targetAddress || '');
+    } catch (err) {
+      if (mine === session) $('pin-error').textContent = 'Network error. Please try again.';
+    } finally {
+      if (mine === session) setBusy(false);
+    }
+  });
+
+  function reveal(target, address) {
+    $('pin').value = '';
+    $('match').textContent = target;
+    $('address').textContent = address;
+    $('address-wrap').classList.toggle('hidden', !address);
+    $('copy').textContent = 'Copy address';
+    show('reveal-view');
+    const end = Date.now() + 60000;
+    $('countdown').textContent = 60;
+    timer = setInterval(() => {
+      const left = Math.ceil((end - Date.now()) / 1000);
+      $('countdown').textContent = Math.max(left, 0);
+      if (left <= 0) backToJar();
+    }, 500);
+  }
+
+  function backToJar() {
+    session++;
+    clearInterval(timer);
+    // wipe the match so the next person on this phone can't see it
+    $('match').textContent = $('address').textContent = $('pin').value = '';
+    show('jar-view');
+    loadJar();
+  }
+
+  $('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('address').textContent);
+      $('copy').textContent = 'Copied ✓';
+    } catch (e) {
+      $('copy').textContent = 'Press and hold the address to copy';
+    }
+  };
+  $('back').onclick = $('done').onclick = backToJar;
+  $('retry').onclick = loadJar;
+
+  for (let i = 0; i < 18; i++) {
+    const s = document.createElement('span');
+    s.className = 'snow';
+    s.textContent = '❄';
+    s.setAttribute('aria-hidden', 'true');
+    s.style.cssText = `left:${Math.random()*100}%;font-size:${8+Math.random()*12}px;animation-duration:${8+Math.random()*10}s;animation-delay:-${Math.random()*15}s`;
+    document.body.appendChild(s);
+  }
+
+  loadJar();
+</script>
+</body>
+</html>
